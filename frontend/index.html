@@ -1,0 +1,3155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Files — arlint.dev</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Outfit:wght@200;300;400;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.5/ace.js"></script>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-deep: #08090c;
+    --bg-card: #0f1117;
+    --bg-card-hover: #161922;
+    --border: #1a1d28;
+    --border-hover: #2a2f3e;
+    --text-primary: #e8eaf0;
+    --text-secondary: #6b7084;
+    --text-dim: #3d4155;
+    --accent-blue: #3b82f6;
+    --accent-green: #22c55e;
+    --accent-red: #ef4444;
+    --accent-amber: #f59e0b;
+    --accent-purple: #a78bfa;
+    --radius: 12px;
+  }
+
+  html { font-size: 16px; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: 'Outfit', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    opacity: 0.025;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  .ambient {
+    position: fixed;
+    width: 600px;
+    height: 600px;
+    border-radius: 50%;
+    filter: blur(150px);
+    opacity: 0.07;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .ambient--1 { top: -200px; left: -100px; background: var(--accent-blue); }
+  .ambient--2 { bottom: -200px; right: -100px; background: var(--accent-green); }
+
+  /* Layout: sidebar + main */
+  .app-layout {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+    min-height: 100vh;
+  }
+
+  /* Tree sidebar */
+  .tree-sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    height: 100vh;
+    position: sticky;
+    top: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border-right: 1px solid var(--border);
+    background: #0b0d12;
+    padding: 20px 0 40px;
+    display: flex;
+    flex-direction: column;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .tree-sidebar__header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  .tree-sidebar__pulse {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-green);
+    box-shadow: 0 0 6px #22c55e88;
+    animation: pulse 2.5s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  .tree-sidebar__pulse--inactive {
+    background: var(--text-dim);
+    box-shadow: none;
+    animation: none;
+  }
+
+  .tree-node {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 3px 0;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+  }
+
+  .tree-node__indent {
+    flex-shrink: 0;
+  }
+
+  .tree-node__toggle {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    transition: transform 0.15s;
+  }
+
+  .tree-node__toggle--open {
+    transform: rotate(90deg);
+  }
+
+  .tree-node__toggle--leaf {
+    visibility: hidden;
+  }
+
+  .tree-node__icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 6px;
+  }
+
+  .tree-node__label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    padding-right: 8px;
+    transition: color 0.15s;
+  }
+
+  .tree-node:hover .tree-node__label {
+    color: var(--text-primary);
+  }
+
+  .tree-node--active .tree-node__label {
+    color: var(--accent-blue);
+    font-weight: 500;
+  }
+
+  .tree-node--flash .tree-node__label {
+    color: var(--accent-green);
+  }
+
+  .tree-node--dir .tree-node__icon { color: var(--accent-amber); }
+  .tree-node--file .tree-node__icon { color: var(--text-dim); }
+
+  .tree-children {
+    overflow: hidden;
+  }
+
+  /* Main content area */
+  .container {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 60px 32px 60px;
+    transition: max-width 0.3s;
+  }
+
+  .container--wide { max-width: 1600px; }
+
+  /* Header */
+  .header {
+    margin-bottom: 40px;
+    animation: fadeUp 0.8s ease both;
+  }
+
+  .header__label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .header__label::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: var(--accent-green);
+    border-radius: 50%;
+    box-shadow: 0 0 8px #22c55e88;
+    animation: pulse 2.5s ease-in-out infinite;
+  }
+
+  .header__title {
+    font-size: clamp(2.2rem, 5vw, 3.2rem);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .header__title span { color: var(--text-dim); font-weight: 300; }
+
+  .header__sub {
+    font-size: 1rem;
+    color: var(--text-secondary);
+    font-weight: 300;
+    margin-top: 12px;
+  }
+
+  /* Breadcrumbs */
+  .breadcrumbs {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    animation: fadeUp 0.8s ease 0.1s both;
+    overflow: hidden;
+  }
+
+  .breadcrumbs__item {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .breadcrumbs__item:hover {
+    color: var(--text-primary);
+    background: var(--bg-card-hover);
+  }
+
+  .breadcrumbs__item--active {
+    color: var(--text-primary);
+    cursor: default;
+  }
+  .breadcrumbs__item--active:hover { background: transparent; }
+
+  .breadcrumbs__sep {
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    animation: fadeUp 0.8s ease 0.15s both;
+  }
+
+  .toolbar__btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .toolbar__btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-hover);
+    background: var(--bg-card-hover);
+  }
+
+  .toolbar__spacer { flex: 1; }
+
+  .toolbar__info {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  /* View toggle */
+  .toolbar__views {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+
+  .toolbar__view-btn {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 6px 8px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    transition: all 0.15s;
+  }
+
+  .toolbar__view-btn:hover { color: var(--text-secondary); }
+
+  .toolbar__view-btn--active {
+    background: var(--bg-card-hover);
+    color: var(--accent-blue);
+  }
+
+  /* File list */
+  .filelist {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    animation: fadeUp 0.8s ease 0.2s both;
+  }
+
+  .filelist__row {
+    display: grid;
+    grid-template-columns: 40px 1fr 100px 120px 140px;
+    align-items: center;
+    padding: 14px 20px;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+    cursor: pointer;
+  }
+
+  .filelist__row:last-child { border-bottom: none; }
+
+  .filelist__row:hover { background: var(--bg-card-hover); }
+
+  .filelist__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+  }
+
+  .filelist__row--dir .filelist__icon { color: var(--accent-amber); }
+
+  .filelist__name {
+    font-size: 0.9rem;
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .filelist__size {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-align: right;
+  }
+
+  .filelist__date {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    text-align: right;
+  }
+
+  .filelist__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+  }
+
+  .filelist__actions button {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    cursor: pointer;
+    padding: 5px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    transition: all 0.2s;
+  }
+
+  .filelist__actions button:hover { color: var(--accent-red); background: rgba(239, 68, 68, 0.1); }
+  .filelist__actions .act-preview:hover { color: var(--accent-blue); background: rgba(59, 130, 246, 0.1); }
+  .filelist__actions .act-download:hover { color: var(--accent-blue); background: rgba(59, 130, 246, 0.1); }
+  .filelist__actions .act-edit:hover { color: var(--accent-purple); background: rgba(167, 139, 250, 0.1); }
+  .filelist__actions .act-move:hover { color: var(--accent-amber); background: rgba(245, 158, 11, 0.1); }
+
+  .filelist__empty {
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 0.95rem;
+  }
+
+  .filelist__header {
+    display: grid;
+    grid-template-columns: 40px 1fr 100px 120px 140px;
+    align-items: center;
+    padding: 10px 20px;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 500;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .filelist__header span:nth-child(3),
+  .filelist__header span:nth-child(4) { text-align: right; }
+  .filelist__header span:nth-child(5) { text-align: right; }
+
+  /* Inline rename */
+  .rename-input {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    background: var(--bg-deep);
+    border: 1px solid var(--accent-blue);
+    border-radius: 6px;
+    padding: 4px 8px;
+    color: var(--text-primary);
+    outline: none;
+    width: 100%;
+  }
+
+  /* Drop overlay */
+  .drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(8, 9, 12, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+
+  .drop-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .drop-overlay__box {
+    border: 2px dashed var(--accent-blue);
+    border-radius: 20px;
+    padding: 60px 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    color: var(--accent-blue);
+  }
+
+  .drop-overlay__text {
+    font-size: 1.1rem;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+
+  .drop-overlay__path {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
+
+  /* Preview modal */
+  .preview {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(8, 9, 12, 0.96);
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  .preview.active { opacity: 1; pointer-events: auto; }
+
+  .preview__header {
+    display: flex;
+    align-items: center;
+    padding: 16px 24px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border);
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .preview__name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .preview__size {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  .preview__header-spacer { flex: 1; }
+
+  .preview__btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-card-hover);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .preview__btn:hover { color: var(--text-primary); border-color: var(--border-hover); }
+
+  .preview__btn--save {
+    background: var(--accent-green);
+    border-color: var(--accent-green);
+    color: #fff;
+  }
+  .preview__btn--save:hover { filter: brightness(1.15); color: #fff; border-color: var(--accent-green); }
+
+  .preview__btn--close {
+    padding: 8px 10px;
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+
+  .preview__body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    position: relative;
+    padding: 24px;
+  }
+
+  .preview__body img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+
+  .preview__body video {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 8px;
+  }
+
+  .preview__body audio {
+    width: 400px;
+    max-width: 100%;
+  }
+
+  .preview__body iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .preview__text {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    color: var(--text-primary);
+    white-space: pre;
+    tab-size: 2;
+  }
+
+  .preview__info {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    color: var(--text-secondary);
+  }
+
+  .preview__info-icon { color: var(--text-dim); }
+
+  .preview__info-name {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .preview__info-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+  }
+
+  .preview__audio-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 40px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .preview__audio-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+  }
+
+  /* Editor container */
+  .preview__editor {
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  /* Preview nav arrows */
+  .preview__nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    z-index: 5;
+  }
+  .preview__nav:hover { color: var(--text-primary); border-color: var(--border-hover); background: var(--bg-card-hover); }
+  .preview__nav--prev { left: 16px; }
+  .preview__nav--next { right: 16px; }
+
+  /* Move modal */
+  .move-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(8, 9, 12, 0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .move-modal.active { opacity: 1; pointer-events: auto; }
+
+  .move-modal__card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    width: 520px;
+    max-width: 95vw;
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    animation: fadeUp 0.3s ease;
+  }
+
+  .move-modal__header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .move-modal__title {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .move-modal__subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+
+  .move-modal__breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .move-modal__bc {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: all 0.15s;
+  }
+  .move-modal__bc:hover { color: var(--text-primary); background: var(--bg-card-hover); }
+  .move-modal__bc--active { color: var(--text-primary); }
+  .move-modal__bc-sep { color: var(--text-dim); font-size: 0.7rem; }
+
+  .move-modal__list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .move-modal__folder {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 24px;
+    cursor: pointer;
+    transition: background 0.15s;
+    font-size: 0.88rem;
+  }
+  .move-modal__folder:hover { background: var(--bg-card-hover); }
+  .move-modal__folder-icon { color: var(--accent-amber); display: flex; }
+
+  .move-modal__empty {
+    padding: 30px 24px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+
+  .move-modal__footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .move-modal__loc {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .move-modal__footer button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    padding: 9px 18px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .move-modal__cancel {
+    background: var(--bg-card-hover);
+    color: var(--text-secondary);
+    border: 1px solid var(--border) !important;
+  }
+  .move-modal__cancel:hover { color: var(--text-primary); }
+
+  .move-modal__confirm {
+    background: var(--accent-blue);
+    color: #fff;
+  }
+  .move-modal__confirm:hover { filter: brightness(1.15); }
+
+  /* Progress bar */
+  .progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 3px;
+    background: var(--accent-blue);
+    z-index: 200;
+    transition: width 0.2s;
+    box-shadow: 0 0 10px var(--accent-blue);
+  }
+
+  .progress--hidden { opacity: 0; width: 0 !important; transition: opacity 0.4s, width 0s 0.4s; }
+
+  /* Toast */
+  .toast-container {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 150;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toast {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    padding: 12px 18px;
+    border-radius: 10px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    animation: slideIn 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .toast--success { border-color: var(--accent-green); }
+  .toast--error { border-color: var(--accent-red); }
+
+  /* New folder inline input */
+  .new-folder-input {
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .new-folder-input.active { display: flex; }
+
+  .new-folder-input input {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-hover);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--text-primary);
+    outline: none;
+    width: 200px;
+  }
+
+  .new-folder-input input:focus { border-color: var(--accent-blue); }
+
+  .new-folder-input button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .new-folder-input .nf-ok {
+    background: var(--accent-blue);
+    color: #fff;
+  }
+  .new-folder-input .nf-ok:hover { filter: brightness(1.15); }
+
+  .new-folder-input .nf-cancel {
+    background: var(--bg-card-hover);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .new-folder-input .nf-cancel:hover { color: var(--text-primary); }
+
+  /* Animations */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.4; }
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  /* Ace editor overrides */
+  .ace_editor { font-family: 'JetBrains Mono', monospace !important; }
+
+  /* Card grid view (root default) */
+  .cardgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    animation: fadeUp 0.8s ease 0.2s both;
+  }
+
+  .cardgrid__card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.25s;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cardgrid__card:hover {
+    border-color: var(--border-hover);
+    background: var(--bg-card-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  }
+
+  .cardgrid__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 20px 14px;
+  }
+
+  .cardgrid__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--accent-amber);
+  }
+
+  .cardgrid__title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .cardgrid__meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.03em;
+    margin-top: 2px;
+  }
+
+  .cardgrid__body {
+    padding: 0 20px 16px;
+    flex: 1;
+  }
+
+  .cardgrid__items {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .cardgrid__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    overflow: hidden;
+  }
+
+  .cardgrid__item-icon {
+    flex-shrink: 0;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+  }
+
+  .cardgrid__item--dir .cardgrid__item-icon {
+    color: var(--accent-amber);
+  }
+
+  .cardgrid__item-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cardgrid__item-size {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .cardgrid__more {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    padding: 6px 0 2px;
+  }
+
+  .cardgrid__empty {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    font-style: italic;
+    padding: 4px 0;
+  }
+
+  .cardgrid__footer {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+  }
+
+  .cardgrid__stat {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Miller columns view */
+  .miller {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    animation: fadeUp 0.8s ease 0.2s both;
+  }
+
+  .miller__columns {
+    display: flex;
+    overflow-x: auto;
+    min-height: 400px;
+    max-height: 70vh;
+  }
+
+  .miller__columns::-webkit-scrollbar { height: 6px; }
+  .miller__columns::-webkit-scrollbar-track { background: var(--bg-deep); }
+  .miller__columns::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 3px; }
+
+  .miller__column {
+    min-width: 260px;
+    max-width: 320px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .miller__column:last-child { border-right: none; }
+
+  .miller__col-header {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-card);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .miller__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    cursor: pointer;
+    transition: background 0.12s;
+    font-size: 0.85rem;
+  }
+
+  .miller__item:hover { background: var(--bg-card-hover); }
+
+  .miller__item--selected {
+    background: var(--bg-card-hover);
+    border-left: 2px solid var(--accent-blue);
+    padding-left: 12px;
+  }
+
+  .miller__item--dir .miller__item-icon { color: var(--accent-amber); }
+
+  .miller__item-icon {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: var(--text-dim);
+  }
+
+  .miller__item-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .miller__item-chevron {
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .miller__item-size {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  .miller__empty {
+    padding: 30px 14px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 0.82rem;
+  }
+
+  /* Context menu */
+  .context-menu {
+    position: fixed;
+    z-index: 80;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+    min-width: 200px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.03);
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.96);
+    transform-origin: top left;
+    transition: opacity 0.12s, transform 0.12s;
+  }
+
+  .context-menu.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+
+  .context-menu__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    transition: all 0.1s;
+    white-space: nowrap;
+  }
+
+  .context-menu__item:hover {
+    background: var(--bg-card-hover);
+    color: var(--text-primary);
+  }
+
+  .context-menu__item--danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--accent-red);
+  }
+
+  .context-menu__item-icon {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    color: var(--text-dim);
+  }
+
+  .context-menu__item:hover .context-menu__item-icon { color: var(--text-secondary); }
+  .context-menu__item--danger:hover .context-menu__item-icon { color: var(--accent-red); }
+
+  .context-menu__sep {
+    height: 1px;
+    background: var(--border);
+    margin: 4px 8px;
+  }
+
+  /* Confirm modal */
+  .confirm-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(8, 9, 12, 0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  .confirm-modal.active { opacity: 1; pointer-events: auto; }
+
+  .confirm-modal__card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    width: 420px;
+    max-width: 90vw;
+    animation: fadeUp 0.25s ease;
+    overflow: hidden;
+  }
+
+  .confirm-modal__body {
+    padding: 28px 24px 20px;
+    display: flex;
+    gap: 16px;
+  }
+
+  .confirm-modal__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: rgba(239, 68, 68, 0.1);
+    color: var(--accent-red);
+  }
+
+  .confirm-modal__text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .confirm-modal__title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .confirm-modal__desc {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .confirm-modal__name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--text-primary);
+    background: var(--bg-deep);
+    padding: 3px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  .confirm-modal__footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .confirm-modal__footer button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    padding: 9px 18px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-weight: 500;
+  }
+
+  .confirm-modal__cancel {
+    background: var(--bg-card-hover);
+    color: var(--text-secondary);
+    border: 1px solid var(--border) !important;
+  }
+
+  .confirm-modal__cancel:hover { color: var(--text-primary); border-color: var(--border-hover) !important; }
+
+  .confirm-modal__danger {
+    background: var(--accent-red);
+    color: #fff;
+  }
+
+  .confirm-modal__danger:hover { filter: brightness(1.15); }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    .container { padding: 32px 16px; }
+    .filelist__row, .filelist__header {
+      grid-template-columns: 32px 1fr 60px 100px;
+    }
+    .filelist__date { display: none; }
+    .toolbar { flex-wrap: wrap; }
+    .preview__nav { width: 36px; height: 36px; }
+    .preview__nav--prev { left: 8px; }
+    .preview__nav--next { right: 8px; }
+    .cardgrid { grid-template-columns: 1fr; }
+    .miller__column { min-width: 200px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient ambient--1"></div>
+<div class="ambient ambient--2"></div>
+
+<div class="progress progress--hidden" id="progress-bar"></div>
+
+<div class="drop-overlay" id="drop-overlay">
+  <div class="drop-overlay__box">
+    <i data-lucide="upload-cloud" style="width:48px;height:48px"></i>
+    <div class="drop-overlay__text">Drop files or folders to upload</div>
+    <div class="drop-overlay__path" id="drop-path"></div>
+  </div>
+</div>
+
+<!-- Preview modal -->
+<div class="preview" id="preview">
+  <div class="preview__header">
+    <span class="preview__name" id="preview-name"></span>
+    <span class="preview__size" id="preview-size"></span>
+    <div class="preview__header-spacer"></div>
+    <button class="preview__btn" id="preview-edit" style="display:none" onclick="openEditor()">
+      <i data-lucide="pencil" style="width:14px;height:14px"></i> Edit
+    </button>
+    <button class="preview__btn preview__btn--save" id="preview-save" style="display:none" onclick="saveFile()">
+      <i data-lucide="save" style="width:14px;height:14px"></i> Save
+    </button>
+    <button class="preview__btn" id="preview-cancel-edit" style="display:none" onclick="cancelEditor()">Cancel</button>
+    <button class="preview__btn" id="preview-download" onclick="downloadPreviewFile()">
+      <i data-lucide="download" style="width:14px;height:14px"></i> Download
+    </button>
+    <button class="preview__btn preview__btn--close" id="preview-close" onclick="closePreview()">&times;</button>
+  </div>
+  <div class="preview__body" id="preview-body">
+    <button class="preview__nav preview__nav--prev" id="preview-prev" onclick="previewNav(-1)">
+      <i data-lucide="chevron-left" style="width:20px;height:20px"></i>
+    </button>
+    <button class="preview__nav preview__nav--next" id="preview-next" onclick="previewNav(1)">
+      <i data-lucide="chevron-right" style="width:20px;height:20px"></i>
+    </button>
+    <div id="preview-content"></div>
+  </div>
+</div>
+
+<!-- Move modal -->
+<div class="move-modal" id="move-modal">
+  <div class="move-modal__card">
+    <div class="move-modal__header">
+      <div class="move-modal__title" id="move-title">Move file</div>
+      <div class="move-modal__subtitle" id="move-subtitle"></div>
+    </div>
+    <div class="move-modal__breadcrumbs" id="move-breadcrumbs"></div>
+    <div class="move-modal__list" id="move-list"></div>
+    <div class="move-modal__footer">
+      <div class="move-modal__loc" id="move-loc">/ root</div>
+      <button class="move-modal__cancel" onclick="closeMoveModal()">Cancel</button>
+      <button class="move-modal__confirm" onclick="confirmMove()">Move here</button>
+    </div>
+  </div>
+</div>
+
+<!-- Context menu -->
+<div class="context-menu" id="context-menu"></div>
+
+<!-- Confirm modal -->
+<div class="confirm-modal" id="confirm-modal">
+  <div class="confirm-modal__card">
+    <div class="confirm-modal__body">
+      <div class="confirm-modal__icon">
+        <i data-lucide="triangle-alert" style="width:22px;height:22px"></i>
+      </div>
+      <div class="confirm-modal__text">
+        <div class="confirm-modal__title" id="confirm-title">Are you sure?</div>
+        <div class="confirm-modal__desc" id="confirm-desc"></div>
+      </div>
+    </div>
+    <div class="confirm-modal__footer">
+      <button class="confirm-modal__cancel" onclick="closeConfirmModal()">Cancel</button>
+      <button class="confirm-modal__danger" id="confirm-action" onclick="executeConfirmAction()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<div class="app-layout">
+
+<nav class="tree-sidebar" id="tree-sidebar">
+  <div class="tree-sidebar__header">
+    <span class="tree-sidebar__pulse" id="tree-pulse"></span>
+    EXPLORER
+  </div>
+  <div id="tree-root"></div>
+</nav>
+
+<div class="container">
+  <div class="header">
+    <div class="header__label">FILE MANAGER</div>
+    <div class="header__title">Files<span>.</span></div>
+    <div class="header__sub" id="header-sub">Browsing your filesystem</div>
+  </div>
+
+  <div class="breadcrumbs" id="breadcrumbs"></div>
+
+  <div class="toolbar">
+    <button class="toolbar__btn" id="btn-new-folder" onclick="showNewFolder()">
+      <i data-lucide="folder-plus" style="width:16px;height:16px"></i> New Folder
+    </button>
+    <div class="new-folder-input" id="new-folder-input">
+      <input type="text" id="new-folder-name" placeholder="Folder name" onkeydown="if(event.key==='Enter')createFolder(); if(event.key==='Escape')hideNewFolder();">
+      <button class="nf-ok" onclick="createFolder()">Create</button>
+      <button class="nf-cancel" onclick="hideNewFolder()">Cancel</button>
+    </div>
+    <button class="toolbar__btn" id="btn-upload" onclick="document.getElementById('file-input').click()">
+      <i data-lucide="upload" style="width:16px;height:16px"></i> Upload Files
+    </button>
+    <input type="file" id="file-input" multiple hidden onchange="uploadFromInput(this.files)">
+    <button class="toolbar__btn" id="btn-upload-folder" onclick="document.getElementById('folder-input').click()">
+      <i data-lucide="folder-up" style="width:16px;height:16px"></i> Upload Folder
+    </button>
+    <input type="file" id="folder-input" webkitdirectory hidden onchange="uploadFromFolderInput(this.files)">
+    <div class="toolbar__spacer"></div>
+    <div class="toolbar__views" id="toolbar-views">
+      <button class="toolbar__view-btn" data-view="grid" onclick="setViewMode('grid')" title="Grid view">
+        <i data-lucide="layout-grid" style="width:16px;height:16px"></i>
+      </button>
+      <button class="toolbar__view-btn" data-view="list" onclick="setViewMode('list')" title="List view">
+        <i data-lucide="list" style="width:16px;height:16px"></i>
+      </button>
+      <button class="toolbar__view-btn" data-view="columns" onclick="setViewMode('columns')" title="Column view">
+        <i data-lucide="columns-3" style="width:16px;height:16px"></i>
+      </button>
+    </div>
+    <div class="toolbar__info" id="toolbar-info"></div>
+  </div>
+
+  <div class="cardgrid" id="cardgrid" style="display:none"></div>
+
+  <div class="filelist" id="filelist">
+    <div class="filelist__header">
+      <span></span>
+      <span>Name</span>
+      <span>Size</span>
+      <span>Modified</span>
+      <span>Actions</span>
+    </div>
+    <div id="filelist-body"></div>
+  </div>
+
+  <div class="miller" id="miller" style="display:none">
+    <div class="miller__columns" id="miller-columns"></div>
+  </div>
+</div><!-- /.container -->
+
+</div><!-- /.app-layout -->
+
+<script>
+// --- State ---
+let currentPath = '';
+let currentEntries = [];
+let previewIndex = -1;
+let aceEditor = null;
+let editorDirty = false;
+let editorActive = false;
+let previewFilePath = '';
+let moveSource = '';
+let moveSourceName = '';
+let moveBrowsePath = '';
+let viewMode = localStorage.getItem('viewMode') || 'grid';
+let millerColumns = [];
+
+// --- View Mode ---
+
+function setViewMode(mode) {
+  viewMode = mode;
+  localStorage.setItem('viewMode', mode);
+  updateViewToggleUI();
+  navigateTo(currentPath);
+}
+
+function updateViewToggleUI() {
+  document.querySelectorAll('.toolbar__view-btn').forEach(btn => {
+    btn.classList.toggle('toolbar__view-btn--active', btn.dataset.view === viewMode);
+  });
+  document.querySelector('.container').classList.toggle('container--wide', viewMode === 'columns');
+}
+
+function updateToolbarInfo(entries) {
+  const dirs = entries.filter(e => e.type === 'directory');
+  const files = entries.filter(e => e.type === 'file');
+  document.getElementById('toolbar-info').textContent =
+    (dirs.length ? dirs.length + ' folder' + (dirs.length > 1 ? 's' : '') : '') +
+    (dirs.length && files.length ? ', ' : '') +
+    (files.length ? files.length + ' file' + (files.length > 1 ? 's' : '') : '') ||
+    '0 items';
+}
+
+// --- Navigation ---
+
+async function navigateTo(relativePath) {
+  currentPath = (relativePath || '').replace(/^\/+/, '');
+  updateURL();
+  updateBreadcrumbs();
+  updateViewToggleUI();
+  document.getElementById('drop-path').textContent = '/' + currentPath;
+  document.getElementById('header-sub').textContent = currentPath ? '/' + currentPath : 'Root directory';
+  hideNewFolder();
+
+  const cardgrid = document.getElementById('cardgrid');
+  const filelist = document.getElementById('filelist');
+  const miller = document.getElementById('miller');
+
+  if (viewMode === 'columns') {
+    cardgrid.style.display = 'none';
+    filelist.style.display = 'none';
+    miller.style.display = '';
+    try {
+      await initMillerColumns();
+    } catch (err) {
+      document.getElementById('miller-columns').innerHTML =
+        '<div class="miller__empty">Failed to load directory</div>';
+      toast('Error loading directory', 'error');
+    }
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/files?path=' + encodeURIComponent(currentPath));
+    if (!res.ok) throw new Error(await res.text());
+    currentEntries = await res.json();
+
+    miller.style.display = 'none';
+    if (viewMode === 'grid') {
+      cardgrid.style.display = '';
+      filelist.style.display = 'none';
+      renderCardGrid(currentEntries);
+    } else {
+      cardgrid.style.display = 'none';
+      filelist.style.display = '';
+      renderEntries(currentEntries);
+    }
+  } catch (err) {
+    cardgrid.style.display = 'none';
+    filelist.style.display = '';
+    miller.style.display = 'none';
+    document.getElementById('filelist-body').innerHTML =
+      '<div class="filelist__empty">Failed to load directory</div>';
+    toast('Error loading directory', 'error');
+  }
+}
+
+function updateURL() {
+  const hash = '#' + currentPath;
+  if (window.location.hash !== hash) {
+    history.pushState(null, '', hash);
+  }
+}
+
+function updateBreadcrumbs() {
+  const el = document.getElementById('breadcrumbs');
+  const parts = currentPath ? currentPath.split('/') : [];
+  let html = '<span class="breadcrumbs__item' + (!parts.length ? ' breadcrumbs__item--active' : '') + '" onclick="navigateTo(\'\')"><i data-lucide="home" style="width:14px;height:14px"></i></span>';
+
+  let accumulated = '';
+  for (let i = 0; i < parts.length; i++) {
+    accumulated += (i ? '/' : '') + parts[i];
+    const isLast = i === parts.length - 1;
+    html += '<span class="breadcrumbs__sep"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>';
+    const p = accumulated;
+    html += '<span class="breadcrumbs__item' + (isLast ? ' breadcrumbs__item--active' : '') + '" onclick="navigateTo(\'' + escapeAttr(p) + '\')">' + escapeHtml(parts[i]) + '</span>';
+  }
+
+  el.innerHTML = html;
+  lucide.createIcons({ nodes: [el] });
+}
+
+// --- Rendering ---
+
+function renderEntries(entries) {
+  const body = document.getElementById('filelist-body');
+
+  if (entries.length === 0) {
+    body.innerHTML = '<div class="filelist__empty">This folder is empty</div>';
+    document.getElementById('toolbar-info').textContent = '0 items';
+    return;
+  }
+
+  const dirs = entries.filter(e => e.type === 'directory');
+  const files = entries.filter(e => e.type === 'file');
+  document.getElementById('toolbar-info').textContent =
+    (dirs.length ? dirs.length + ' folder' + (dirs.length > 1 ? 's' : '') : '') +
+    (dirs.length && files.length ? ', ' : '') +
+    (files.length ? files.length + ' file' + (files.length > 1 ? 's' : '') : '');
+
+  let html = '';
+  for (let idx = 0; idx < entries.length; idx++) {
+    const entry = entries[idx];
+    const entryPath = currentPath ? currentPath + '/' + entry.name : entry.name;
+    const isDir = entry.type === 'directory';
+    const icon = isDir ? 'folder' : iconForFile(entry.extension);
+    const isText = !isDir && isTextFile(entry.extension);
+
+    html += '<div class="filelist__row' + (isDir ? ' filelist__row--dir' : '') + '" ' +
+      'onclick="' + (isDir ? 'navigateTo(\'' + escapeAttr(entryPath) + '\')' : 'openPreview(' + idx + ')') + '" ' +
+      'oncontextmenu="showContextMenu(event, {path:\'' + escapeAttr(entryPath) + '\',name:\'' + escapeAttr(entry.name) + '\',isDir:' + isDir + ',idx:' + idx + ',extension:\'' + escapeAttr(entry.extension || '') + '\'})" ' +
+      'data-idx="' + idx + '" data-path="' + escapeAttr(entryPath) + '" data-name="' + escapeAttr(entry.name) + '">';
+    html += '<div class="filelist__icon"><i data-lucide="' + icon + '" style="width:18px;height:18px"></i></div>';
+    html += '<div class="filelist__name" ondblclick="event.stopPropagation(); startRename(this, \'' + escapeAttr(entryPath) + '\', \'' + escapeAttr(entry.name) + '\')">' + escapeHtml(entry.name) + '</div>';
+    html += '<div class="filelist__size">' + (isDir ? '—' : formatSize(entry.size)) + '</div>';
+    html += '<div class="filelist__date">' + formatDate(entry.modified) + '</div>';
+    html += '<div class="filelist__actions">';
+    if (!isDir && !isText) {
+      html += '<button class="act-preview" title="Preview" onclick="event.stopPropagation(); openPreview(' + idx + ')"><i data-lucide="eye" style="width:15px;height:15px"></i></button>';
+    }
+    if (isText) {
+      html += '<button class="act-edit" title="Edit" onclick="event.stopPropagation(); openPreview(' + idx + ', true)"><i data-lucide="pencil" style="width:15px;height:15px"></i></button>';
+    }
+    if (!isDir) {
+      html += '<button class="act-download" title="Download" onclick="event.stopPropagation(); downloadFile(\'' + escapeAttr(entryPath) + '\')"><i data-lucide="download" style="width:15px;height:15px"></i></button>';
+    }
+    html += '<button class="act-move" title="Move" onclick="event.stopPropagation(); openMoveModal(\'' + escapeAttr(entryPath) + '\', \'' + escapeAttr(entry.name) + '\')"><i data-lucide="folder-input" style="width:15px;height:15px"></i></button>';
+    html += '<button title="Delete" onclick="event.stopPropagation(); deleteEntry(\'' + escapeAttr(entryPath) + '\', \'' + escapeAttr(entry.name) + '\', ' + isDir + ')"><i data-lucide="trash-2" style="width:15px;height:15px"></i></button>';
+    html += '</div></div>';
+  }
+
+  body.innerHTML = html;
+  lucide.createIcons({ nodes: [body] });
+}
+
+// --- Card Grid View ---
+
+async function renderCardGrid(entries) {
+  const grid = document.getElementById('cardgrid');
+  const dirs = entries.filter(e => e.type === 'directory');
+  const rootFiles = entries.filter(e => e.type === 'file');
+
+  const dirCount = dirs.length;
+  const fileCount = rootFiles.length;
+  document.getElementById('toolbar-info').textContent =
+    (dirCount ? dirCount + ' folder' + (dirCount > 1 ? 's' : '') : '') +
+    (dirCount && fileCount ? ', ' : '') +
+    (fileCount ? fileCount + ' file' + (fileCount > 1 ? 's' : '') : '');
+
+  // Render card shells immediately with loading state
+  let html = '';
+  for (let di = 0; di < dirs.length; di++) {
+    const dir = dirs[di];
+    const dirPath = currentPath ? currentPath + '/' + dir.name : dir.name;
+    html += '<div class="cardgrid__card" onclick="navigateTo(\'' + escapeAttr(dirPath) + '\')" oncontextmenu="showContextMenu(event, {path:\'' + escapeAttr(dirPath) + '\',name:\'' + escapeAttr(dir.name) + '\',isDir:true,idx:null,extension:\'\'})" data-path="' + escapeAttr(dirPath) + '">';
+    html += '<div class="cardgrid__header">';
+    html += '<div class="cardgrid__icon"><i data-lucide="folder" style="width:20px;height:20px"></i></div>';
+    html += '<div><div class="cardgrid__title">' + escapeHtml(dir.name) + '</div>';
+    html += '<div class="cardgrid__meta">' + formatDate(dir.modified) + '</div></div>';
+    html += '</div>';
+    html += '<div class="cardgrid__body"><div class="cardgrid__items" id="card-items-' + di + '">';
+    html += '<div class="cardgrid__empty">Loading...</div>';
+    html += '</div></div>';
+    html += '<div class="cardgrid__footer" id="card-footer-' + di + '">';
+    html += '<span class="cardgrid__stat"><i data-lucide="loader" style="width:11px;height:11px"></i></span>';
+    html += '</div>';
+    html += '</div>';
+  }
+
+  // Add root files as a card if any exist
+  if (rootFiles.length > 0) {
+    html += '<div class="cardgrid__card" style="opacity:0.7">';
+    html += '<div class="cardgrid__header">';
+    html += '<div class="cardgrid__icon" style="background:rgba(107,112,132,0.1);color:var(--text-secondary)"><i data-lucide="files" style="width:20px;height:20px"></i></div>';
+    html += '<div><div class="cardgrid__title" style="color:var(--text-secondary)">Root files</div>';
+    html += '<div class="cardgrid__meta">' + rootFiles.length + ' file' + (rootFiles.length > 1 ? 's' : '') + '</div></div>';
+    html += '</div>';
+    html += '<div class="cardgrid__body"><div class="cardgrid__items">';
+    const showFiles = rootFiles.slice(0, 6);
+    for (const f of showFiles) {
+      const icon = iconForFile(f.extension);
+      html += '<div class="cardgrid__item">';
+      html += '<span class="cardgrid__item-icon"><i data-lucide="' + icon + '" style="width:13px;height:13px"></i></span>';
+      html += '<span class="cardgrid__item-name">' + escapeHtml(f.name) + '</span>';
+      html += '<span class="cardgrid__item-size">' + formatSize(f.size) + '</span>';
+      html += '</div>';
+    }
+    if (rootFiles.length > 6) {
+      html += '<div class="cardgrid__more">+' + (rootFiles.length - 6) + ' more</div>';
+    }
+    html += '</div></div>';
+    html += '<div class="cardgrid__footer">';
+    html += '<span class="cardgrid__stat"><i data-lucide="file" style="width:11px;height:11px"></i> ' + rootFiles.length + '</span>';
+    html += '</div>';
+    html += '</div>';
+  }
+
+  grid.innerHTML = html;
+  lucide.createIcons({ nodes: [grid] });
+
+  // Fetch subfolder contents in parallel for previews
+  const fetchPromises = dirs.map(async (dir, di) => {
+    const dirPath = currentPath ? currentPath + '/' + dir.name : dir.name;
+    try {
+      const res = await fetch('/api/files?path=' + encodeURIComponent(dirPath));
+      if (!res.ok) return;
+      const children = await res.json();
+      renderCardContents(di, children);
+    } catch {
+      // silently fail
+    }
+  });
+  await Promise.all(fetchPromises);
+}
+
+function renderCardContents(index, children) {
+  const itemsEl = document.getElementById('card-items-' + index);
+  const footerEl = document.getElementById('card-footer-' + index);
+  if (!itemsEl || !footerEl) return;
+
+  const subDirs = children.filter(e => e.type === 'directory');
+  const subFiles = children.filter(e => e.type === 'file');
+  const MAX_ITEMS = 6;
+
+  let html = '';
+  if (children.length === 0) {
+    html = '<div class="cardgrid__empty">Empty folder</div>';
+  } else {
+    const items = children.slice(0, MAX_ITEMS);
+    for (const item of items) {
+      const isDir = item.type === 'directory';
+      const icon = isDir ? 'folder' : iconForFile(item.extension);
+      html += '<div class="cardgrid__item' + (isDir ? ' cardgrid__item--dir' : '') + '">';
+      html += '<span class="cardgrid__item-icon"><i data-lucide="' + icon + '" style="width:13px;height:13px"></i></span>';
+      html += '<span class="cardgrid__item-name">' + escapeHtml(item.name) + '</span>';
+      if (!isDir) {
+        html += '<span class="cardgrid__item-size">' + formatSize(item.size) + '</span>';
+      }
+      html += '</div>';
+    }
+    if (children.length > MAX_ITEMS) {
+      html += '<div class="cardgrid__more">+' + (children.length - MAX_ITEMS) + ' more</div>';
+    }
+  }
+  itemsEl.innerHTML = html;
+
+  let footerHtml = '';
+  if (subDirs.length > 0) {
+    footerHtml += '<span class="cardgrid__stat"><i data-lucide="folder" style="width:11px;height:11px"></i> ' + subDirs.length + '</span>';
+  }
+  if (subFiles.length > 0) {
+    footerHtml += '<span class="cardgrid__stat"><i data-lucide="file" style="width:11px;height:11px"></i> ' + subFiles.length + '</span>';
+  }
+  if (children.length === 0) {
+    footerHtml = '<span class="cardgrid__stat">Empty</span>';
+  }
+  footerEl.innerHTML = footerHtml;
+
+  lucide.createIcons({ nodes: [itemsEl, footerEl] });
+}
+
+// --- Miller Columns View ---
+
+async function initMillerColumns() {
+  millerColumns = [];
+
+  // Build path chain from root to currentPath
+  const pathSegments = currentPath ? currentPath.split('/') : [];
+  const pathChain = [''];
+  let accumulated = '';
+  for (const seg of pathSegments) {
+    accumulated += (accumulated ? '/' : '') + seg;
+    pathChain.push(accumulated);
+  }
+
+  // Fetch all columns in parallel
+  const results = await Promise.all(
+    pathChain.map(p =>
+      fetch('/api/files?path=' + encodeURIComponent(p))
+        .then(r => r.ok ? r.json() : [])
+        .catch(() => [])
+    )
+  );
+
+  for (let i = 0; i < pathChain.length; i++) {
+    let selectedIndex = null;
+    if (i < pathChain.length - 1) {
+      const nextSegment = pathSegments[i];
+      selectedIndex = results[i].findIndex(e => e.name === nextSegment);
+      if (selectedIndex === -1) selectedIndex = null;
+    }
+    millerColumns.push({ path: pathChain[i], entries: results[i], selectedIndex });
+  }
+
+  // Set currentEntries to the deepest column
+  const deepest = millerColumns[millerColumns.length - 1];
+  if (deepest) {
+    currentEntries = deepest.entries;
+    updateToolbarInfo(deepest.entries);
+  }
+
+  renderMillerColumns();
+}
+
+async function millerSelectItem(columnIndex, itemIndex) {
+  const col = millerColumns[columnIndex];
+  if (!col) return;
+  const entry = col.entries[itemIndex];
+  if (!entry) return;
+
+  if (entry.type === 'file') {
+    // Set currentEntries to this column's entries for preview nav
+    currentEntries = col.entries;
+    openPreview(itemIndex);
+    return;
+  }
+
+  // Directory selected
+  col.selectedIndex = itemIndex;
+  millerColumns = millerColumns.slice(0, columnIndex + 1);
+
+  const selectedPath = col.path ? col.path + '/' + entry.name : entry.name;
+  currentPath = selectedPath;
+  updateURL();
+  updateBreadcrumbs();
+  document.getElementById('drop-path').textContent = '/' + currentPath;
+  document.getElementById('header-sub').textContent = '/' + currentPath;
+
+  try {
+    const res = await fetch('/api/files?path=' + encodeURIComponent(selectedPath));
+    const entries = res.ok ? await res.json() : [];
+    currentEntries = entries;
+    millerColumns.push({ path: selectedPath, entries, selectedIndex: null });
+    updateToolbarInfo(entries);
+  } catch {
+    millerColumns.push({ path: selectedPath, entries: [], selectedIndex: null });
+  }
+
+  renderMillerColumns();
+  const container = document.getElementById('miller-columns');
+  requestAnimationFrame(() => {
+    container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+  });
+}
+
+function renderMillerColumns() {
+  const container = document.getElementById('miller-columns');
+  let html = '';
+
+  for (let ci = 0; ci < millerColumns.length; ci++) {
+    const col = millerColumns[ci];
+    const colLabel = col.path ? col.path.split('/').pop() : 'Root';
+
+    html += '<div class="miller__column" data-col="' + ci + '">';
+    html += '<div class="miller__col-header">' + escapeHtml(colLabel) + '</div>';
+
+    if (col.entries.length === 0) {
+      html += '<div class="miller__empty">Empty folder</div>';
+    } else {
+      for (let ei = 0; ei < col.entries.length; ei++) {
+        const entry = col.entries[ei];
+        const isDir = entry.type === 'directory';
+        const isSelected = col.selectedIndex === ei;
+        const icon = isDir ? 'folder' : iconForFile(entry.extension);
+
+        const millerEntryPath = col.path ? col.path + '/' + entry.name : entry.name;
+        html += '<div class="miller__item' +
+          (isDir ? ' miller__item--dir' : '') +
+          (isSelected ? ' miller__item--selected' : '') +
+          '" onclick="millerSelectItem(' + ci + ',' + ei + ')" oncontextmenu="showContextMenu(event, {path:\'' + escapeAttr(millerEntryPath) + '\',name:\'' + escapeAttr(entry.name) + '\',isDir:' + isDir + ',idx:' + ei + ',extension:\'' + escapeAttr(entry.extension || '') + '\'})">';
+        html += '<span class="miller__item-icon"><i data-lucide="' + icon + '" style="width:16px;height:16px"></i></span>';
+        html += '<span class="miller__item-name">' + escapeHtml(entry.name) + '</span>';
+        if (isDir) {
+          html += '<span class="miller__item-chevron"><i data-lucide="chevron-right" style="width:14px;height:14px"></i></span>';
+        } else {
+          html += '<span class="miller__item-size">' + formatSize(entry.size) + '</span>';
+        }
+        html += '</div>';
+      }
+    }
+    html += '</div>';
+  }
+
+  container.innerHTML = html;
+  lucide.createIcons({ nodes: [container] });
+}
+
+// --- Preview ---
+
+async function openPreview(idx, editImmediately) {
+  previewIndex = idx;
+  const entry = currentEntries[idx];
+  if (!entry || entry.type === 'directory') return;
+
+  const entryPath = currentPath ? currentPath + '/' + entry.name : entry.name;
+  previewFilePath = entryPath;
+
+  document.getElementById('preview-name').textContent = entry.name;
+  document.getElementById('preview-size').textContent = formatSize(entry.size);
+  document.getElementById('preview').classList.add('active');
+
+  // Reset editor state
+  destroyEditor();
+  editorActive = false;
+  editorDirty = false;
+  updatePreviewButtons(entry);
+
+  // Update nav visibility
+  updateNavButtons();
+
+  await renderPreviewContent(entry, entryPath);
+  lucide.createIcons({ nodes: [document.getElementById('preview')] });
+
+  if (editImmediately && isTextFile(entry.extension)) {
+    openEditor();
+  }
+}
+
+function updatePreviewButtons(entry) {
+  const isText = isTextFile(entry?.extension);
+  document.getElementById('preview-edit').style.display = isText && !editorActive ? '' : 'none';
+  document.getElementById('preview-save').style.display = editorActive ? '' : 'none';
+  document.getElementById('preview-cancel-edit').style.display = editorActive ? '' : 'none';
+  document.getElementById('preview-download').style.display = editorActive ? 'none' : '';
+}
+
+function updateNavButtons() {
+  const files = currentEntries.filter(e => e.type === 'file');
+  const show = files.length > 1 && !editorActive;
+  document.getElementById('preview-prev').style.display = show ? '' : 'none';
+  document.getElementById('preview-next').style.display = show ? '' : 'none';
+}
+
+async function renderPreviewContent(entry, entryPath) {
+  const content = document.getElementById('preview-content');
+  const type = previewType(entry.extension);
+  const viewUrl = '/api/files/view?path=' + encodeURIComponent(entryPath);
+
+  content.style.width = '';
+  content.style.height = '';
+
+  if (type === 'image') {
+    content.innerHTML = '<img src="' + viewUrl + '" alt="' + escapeAttr(entry.name) + '">';
+  } else if (type === 'video') {
+    content.innerHTML = '<video controls autoplay src="' + viewUrl + '"></video>';
+  } else if (type === 'audio') {
+    content.innerHTML = '<div class="preview__audio-card"><i data-lucide="music" style="width:48px;height:48px;color:var(--accent-purple)"></i><div class="preview__audio-name">' + escapeHtml(entry.name) + '</div><audio controls src="' + viewUrl + '"></audio></div>';
+  } else if (type === 'pdf') {
+    content.style.width = '100%';
+    content.style.height = '100%';
+    content.innerHTML = '<iframe src="' + viewUrl + '"></iframe>';
+  } else if (type === 'text') {
+    // Cap at 500KB
+    if (entry.size > 512000) {
+      content.innerHTML = '<div class="preview__info"><i data-lucide="file-text" style="width:48px;height:48px" class="preview__info-icon"></i><div class="preview__info-name">' + escapeHtml(entry.name) + '</div><div class="preview__info-meta">' + formatSize(entry.size) + ' — Too large to preview</div><button class="preview__btn" onclick="downloadFile(\'' + escapeAttr(entryPath) + '\')"><i data-lucide="download" style="width:14px;height:14px"></i> Download</button></div>';
+    } else {
+      try {
+        const res = await fetch(viewUrl + '&raw=true');
+        const text = await res.text();
+        content.style.width = '100%';
+        content.style.height = '100%';
+        content.innerHTML = '<div class="preview__text" id="preview-text-content"></div>';
+        document.getElementById('preview-text-content').textContent = text;
+      } catch {
+        content.innerHTML = '<div class="preview__info"><div class="preview__info-name">Failed to load file</div></div>';
+      }
+    }
+  } else {
+    content.innerHTML = '<div class="preview__info"><i data-lucide="file" style="width:48px;height:48px" class="preview__info-icon"></i><div class="preview__info-name">' + escapeHtml(entry.name) + '</div><div class="preview__info-meta">' + formatSize(entry.size) + ' &middot; ' + (entry.extension || 'unknown type') + ' &middot; ' + formatDate(entry.modified) + '</div><button class="preview__btn" onclick="downloadFile(\'' + escapeAttr(entryPath) + '\')"><i data-lucide="download" style="width:14px;height:14px"></i> Download</button></div>';
+  }
+}
+
+function closePreview() {
+  if (editorActive && editorDirty) {
+    openConfirmModal('Unsaved changes', 'You have unsaved changes. Are you sure you want to discard them?', 'Discard', () => {
+      forceClosePreview();
+    });
+    return;
+  }
+  forceClosePreview();
+}
+
+function forceClosePreview() {
+  destroyEditor();
+  editorActive = false;
+  editorDirty = false;
+  previewIndex = -1;
+  previewFilePath = '';
+  document.getElementById('preview').classList.remove('active');
+  // Stop any playing media
+  const vid = document.querySelector('#preview-content video');
+  const aud = document.querySelector('#preview-content audio');
+  if (vid) vid.pause();
+  if (aud) aud.pause();
+}
+
+function previewNav(delta) {
+  if (editorActive) return;
+  // Find next/prev file (skip directories)
+  let idx = previewIndex;
+  const len = currentEntries.length;
+  for (let i = 0; i < len; i++) {
+    idx = (idx + delta + len) % len;
+    if (currentEntries[idx].type === 'file') {
+      openPreview(idx);
+      return;
+    }
+  }
+}
+
+function downloadPreviewFile() {
+  if (previewFilePath) downloadFile(previewFilePath);
+}
+
+// --- Ace Editor ---
+
+async function openEditor() {
+  const entry = currentEntries[previewIndex];
+  if (!entry) return;
+
+  const entryPath = previewFilePath;
+  const content = document.getElementById('preview-content');
+
+  // Fetch file content
+  let text = '';
+  try {
+    const res = await fetch('/api/files/view?path=' + encodeURIComponent(entryPath) + '&raw=true');
+    text = await res.text();
+  } catch {
+    toast('Failed to load file for editing', 'error');
+    return;
+  }
+
+  content.style.width = '100%';
+  content.style.height = '100%';
+  content.innerHTML = '<div class="preview__editor" id="ace-container"></div>';
+
+  aceEditor = ace.edit('ace-container');
+  aceEditor.setTheme('ace/theme/one_dark');
+  aceEditor.session.setMode('ace/mode/' + aceMode(entry.extension));
+  aceEditor.setOptions({
+    fontSize: '14px',
+    showPrintMargin: false,
+    wrap: true,
+    tabSize: 2,
+    useSoftTabs: true,
+  });
+  aceEditor.setValue(text, -1);
+  aceEditor.focus();
+
+  editorActive = true;
+  editorDirty = false;
+
+  aceEditor.session.on('change', () => {
+    editorDirty = true;
+  });
+
+  updatePreviewButtons(entry);
+  updateNavButtons();
+}
+
+async function saveFile() {
+  if (!aceEditor || !previewFilePath) return;
+
+  try {
+    const res = await fetch('/api/files/save?path=' + encodeURIComponent(previewFilePath), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain' },
+      body: aceEditor.getValue()
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      toast(err.error || 'Save failed', 'error');
+      return;
+    }
+    editorDirty = false;
+    toast('File saved', 'success');
+  } catch {
+    toast('Save failed', 'error');
+  }
+}
+
+function cancelEditor() {
+  if (editorDirty) {
+    openConfirmModal('Unsaved changes', 'You have unsaved changes. Are you sure you want to discard them?', 'Discard', () => {
+      forceCancelEditor();
+    });
+    return;
+  }
+  forceCancelEditor();
+}
+
+function forceCancelEditor() {
+  destroyEditor();
+  editorActive = false;
+  editorDirty = false;
+  // Re-render preview
+  const entry = currentEntries[previewIndex];
+  if (entry) {
+    updatePreviewButtons(entry);
+    updateNavButtons();
+    const entryPath = currentPath ? currentPath + '/' + entry.name : entry.name;
+    renderPreviewContent(entry, entryPath).then(() => {
+      lucide.createIcons({ nodes: [document.getElementById('preview-content')] });
+    });
+  }
+}
+
+function destroyEditor() {
+  if (aceEditor) {
+    aceEditor.destroy();
+    aceEditor = null;
+  }
+}
+
+function aceMode(ext) {
+  const map = {
+    '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript',
+    '.ts': 'typescript', '.tsx': 'typescript', '.jsx': 'javascript',
+    '.py': 'python', '.go': 'golang', '.rs': 'rust',
+    '.html': 'html', '.htm': 'html', '.css': 'css', '.scss': 'scss',
+    '.json': 'json', '.xml': 'xml',
+    '.yaml': 'yaml', '.yml': 'yaml', '.toml': 'toml',
+    '.sh': 'sh', '.bash': 'sh', '.zsh': 'sh',
+    '.md': 'markdown', '.rb': 'ruby',
+    '.java': 'java', '.c': 'c_cpp', '.cpp': 'c_cpp', '.h': 'c_cpp',
+    '.sql': 'sql', '.dockerfile': 'dockerfile',
+    '.ini': 'ini', '.cfg': 'ini', '.conf': 'ini',
+    '.csv': 'text', '.txt': 'text', '.log': 'text',
+    '.env': 'text', '.gitignore': 'text',
+  };
+  return map[ext?.toLowerCase()] || 'text';
+}
+
+// --- Context Menu ---
+
+let contextTarget = null; // { path, name, isDir, idx }
+
+function showContextMenu(e, target) {
+  e.preventDefault();
+  e.stopPropagation();
+  contextTarget = target;
+
+  const menu = document.getElementById('context-menu');
+  const isDir = target.isDir;
+  const isText = !isDir && isTextFile(target.extension);
+  const isFile = !isDir;
+
+  let html = '';
+
+  if (isDir) {
+    html += '<div class="context-menu__item" onclick="ctxOpen()">';
+    html += '<span class="context-menu__item-icon"><i data-lucide="folder-open" style="width:15px;height:15px"></i></span>Open';
+    html += '</div>';
+  }
+  if (isFile) {
+    html += '<div class="context-menu__item" onclick="ctxPreview()">';
+    html += '<span class="context-menu__item-icon"><i data-lucide="eye" style="width:15px;height:15px"></i></span>Preview';
+    html += '</div>';
+  }
+  if (isText) {
+    html += '<div class="context-menu__item" onclick="ctxEdit()">';
+    html += '<span class="context-menu__item-icon"><i data-lucide="pencil" style="width:15px;height:15px"></i></span>Edit';
+    html += '</div>';
+  }
+  if (isFile) {
+    html += '<div class="context-menu__item" onclick="ctxDownload()">';
+    html += '<span class="context-menu__item-icon"><i data-lucide="download" style="width:15px;height:15px"></i></span>Download';
+    html += '</div>';
+  }
+
+  html += '<div class="context-menu__sep"></div>';
+
+  html += '<div class="context-menu__item" onclick="ctxRename()">';
+  html += '<span class="context-menu__item-icon"><i data-lucide="pencil-line" style="width:15px;height:15px"></i></span>Rename';
+  html += '</div>';
+
+  html += '<div class="context-menu__item" onclick="ctxMove()">';
+  html += '<span class="context-menu__item-icon"><i data-lucide="folder-input" style="width:15px;height:15px"></i></span>Move to...';
+  html += '</div>';
+
+  html += '<div class="context-menu__sep"></div>';
+
+  html += '<div class="context-menu__item context-menu__item--danger" onclick="ctxDelete()">';
+  html += '<span class="context-menu__item-icon"><i data-lucide="trash-2" style="width:15px;height:15px"></i></span>Delete';
+  html += '</div>';
+
+  menu.innerHTML = html;
+  lucide.createIcons({ nodes: [menu] });
+
+  // Position the menu
+  const menuW = 220;
+  const menuH = menu.children.length * 38;
+  let x = e.clientX;
+  let y = e.clientY;
+  if (x + menuW > window.innerWidth) x = window.innerWidth - menuW - 8;
+  if (y + menuH > window.innerHeight) y = window.innerHeight - menuH - 8;
+  if (x < 4) x = 4;
+  if (y < 4) y = 4;
+
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+  menu.classList.add('active');
+}
+
+function hideContextMenu() {
+  document.getElementById('context-menu').classList.remove('active');
+}
+
+function ctxOpen() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (t) navigateTo(t.path);
+}
+
+function ctxPreview() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (t && t.idx != null) openPreview(t.idx);
+}
+
+function ctxEdit() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (t && t.idx != null) openPreview(t.idx, true);
+}
+
+function ctxDownload() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (t) downloadFile(t.path);
+}
+
+function ctxRename() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (!t) return;
+  // Find the name element in list view to trigger inline rename
+  const row = document.querySelector('[data-path="' + CSS.escape(t.path) + '"]');
+  if (row) {
+    const nameEl = row.querySelector('.filelist__name');
+    if (nameEl) {
+      startRename(nameEl, t.path, t.name);
+      return;
+    }
+  }
+  // Fallback: prompt-based rename for grid/column views
+  const newName = prompt('Rename "' + t.name + '" to:', t.name);
+  if (newName && newName.trim() && newName.trim() !== t.name) {
+    fetch('/api/files/rename', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: t.path, name: newName.trim() })
+    }).then(r => {
+      if (!r.ok) return r.json().then(e => { throw new Error(e.error); });
+      toast('Renamed to ' + newName.trim(), 'success');
+      navigateTo(currentPath);
+    }).catch(e => toast(e.message || 'Rename failed', 'error'));
+  }
+}
+
+function ctxMove() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (t) openMoveModal(t.path, t.name);
+}
+
+function ctxDelete() {
+  const t = contextTarget;
+  hideContextMenu();
+  if (t) deleteEntry(t.path, t.name, t.isDir);
+}
+
+// Close context menu on click outside or scroll
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('context-menu');
+  if (!menu.contains(e.target)) {
+    hideContextMenu();
+    contextTarget = null;
+  }
+});
+document.addEventListener('scroll', () => { hideContextMenu(); contextTarget = null; }, true);
+
+// --- Confirm Modal ---
+
+let confirmCallback = null;
+
+function openConfirmModal(title, descHtml, actionLabel, callback) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-desc').innerHTML = descHtml;
+  document.getElementById('confirm-action').textContent = actionLabel;
+  confirmCallback = callback;
+  document.getElementById('confirm-modal').classList.add('active');
+  lucide.createIcons({ nodes: [document.getElementById('confirm-modal')] });
+}
+
+function closeConfirmModal() {
+  document.getElementById('confirm-modal').classList.remove('active');
+  confirmCallback = null;
+}
+
+function executeConfirmAction() {
+  if (confirmCallback) {
+    confirmCallback();
+  }
+  closeConfirmModal();
+}
+
+// --- Inline Rename ---
+
+function startRename(nameEl, entryPath, currentName) {
+  const input = document.createElement('input');
+  input.className = 'rename-input';
+  input.value = currentName;
+  const origHtml = nameEl.innerHTML;
+
+  nameEl.innerHTML = '';
+  nameEl.appendChild(input);
+
+  // Select name without extension
+  const dotIdx = currentName.lastIndexOf('.');
+  if (dotIdx > 0) {
+    input.setSelectionRange(0, dotIdx);
+  } else {
+    input.select();
+  }
+  input.focus();
+
+  let committed = false;
+
+  async function commit() {
+    if (committed) return;
+    committed = true;
+    const newName = input.value.trim();
+    if (!newName || newName === currentName) {
+      nameEl.innerHTML = origHtml;
+      return;
+    }
+    try {
+      const res = await fetch('/api/files/rename', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: entryPath, name: newName })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        toast(err.error || 'Rename failed', 'error');
+        nameEl.innerHTML = origHtml;
+        return;
+      }
+      toast('Renamed to ' + newName, 'success');
+      navigateTo(currentPath);
+    } catch {
+      toast('Rename failed', 'error');
+      nameEl.innerHTML = origHtml;
+    }
+  }
+
+  function cancel() {
+    if (committed) return;
+    committed = true;
+    nameEl.innerHTML = origHtml;
+  }
+
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); commit(); }
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  });
+  input.addEventListener('blur', () => commit());
+  input.addEventListener('click', (e) => e.stopPropagation());
+}
+
+// --- Move Modal ---
+
+function openMoveModal(sourcePath, sourceName) {
+  moveSource = sourcePath;
+  moveSourceName = sourceName;
+  moveBrowsePath = '';
+  document.getElementById('move-title').textContent = 'Move "' + sourceName + '"';
+  document.getElementById('move-subtitle').textContent = sourcePath;
+  document.getElementById('move-modal').classList.add('active');
+  loadMoveFolders('');
+}
+
+function closeMoveModal() {
+  document.getElementById('move-modal').classList.remove('active');
+  moveSource = '';
+  moveSourceName = '';
+}
+
+async function loadMoveFolders(browsePath) {
+  moveBrowsePath = browsePath;
+  document.getElementById('move-loc').textContent = '/' + (browsePath || 'root');
+
+  // Breadcrumbs
+  const bcEl = document.getElementById('move-breadcrumbs');
+  const parts = browsePath ? browsePath.split('/') : [];
+  let bcHtml = '<span class="move-modal__bc' + (!parts.length ? ' move-modal__bc--active' : '') + '" onclick="loadMoveFolders(\'\')"><i data-lucide="home" style="width:12px;height:12px"></i></span>';
+  let accum = '';
+  for (let i = 0; i < parts.length; i++) {
+    accum += (i ? '/' : '') + parts[i];
+    const isLast = i === parts.length - 1;
+    const p = accum;
+    bcHtml += '<span class="move-modal__bc-sep">/</span>';
+    bcHtml += '<span class="move-modal__bc' + (isLast ? ' move-modal__bc--active' : '') + '" onclick="loadMoveFolders(\'' + escapeAttr(p) + '\')">' + escapeHtml(parts[i]) + '</span>';
+  }
+  bcEl.innerHTML = bcHtml;
+  lucide.createIcons({ nodes: [bcEl] });
+
+  // Load folders
+  const listEl = document.getElementById('move-list');
+  try {
+    const res = await fetch('/api/files?path=' + encodeURIComponent(browsePath));
+    const entries = await res.json();
+    const dirs = entries.filter(e => e.type === 'directory');
+
+    if (dirs.length === 0) {
+      listEl.innerHTML = '<div class="move-modal__empty">No subfolders</div>';
+    } else {
+      let html = '';
+      for (const d of dirs) {
+        const dPath = browsePath ? browsePath + '/' + d.name : d.name;
+        html += '<div class="move-modal__folder" onclick="loadMoveFolders(\'' + escapeAttr(dPath) + '\')">';
+        html += '<span class="move-modal__folder-icon"><i data-lucide="folder" style="width:16px;height:16px"></i></span>';
+        html += escapeHtml(d.name);
+        html += '</div>';
+      }
+      listEl.innerHTML = html;
+      lucide.createIcons({ nodes: [listEl] });
+    }
+  } catch {
+    listEl.innerHTML = '<div class="move-modal__empty">Failed to load</div>';
+  }
+}
+
+async function confirmMove() {
+  if (!moveSource) return;
+
+  try {
+    const res = await fetch('/api/files/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: moveSource, to: moveBrowsePath })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      toast(err.error || 'Move failed', 'error');
+      return;
+    }
+    toast('Moved ' + moveSourceName + ' to /' + (moveBrowsePath || 'root'), 'success');
+    closeMoveModal();
+    navigateTo(currentPath);
+  } catch {
+    toast('Move failed', 'error');
+  }
+}
+
+// --- File Operations ---
+
+function downloadFile(relativePath) {
+  const a = document.createElement('a');
+  a.href = '/api/files/download?path=' + encodeURIComponent(relativePath);
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function uploadFromInput(fileList) {
+  if (fileList.length) uploadFiles(Array.from(fileList));
+  document.getElementById('file-input').value = '';
+}
+
+function uploadFromFolderInput(fileList) {
+  if (!fileList.length) return;
+  const files = Array.from(fileList);
+  // Build relative paths array from webkitRelativePath
+  const paths = files.map(f => f.webkitRelativePath || f.name);
+  uploadFiles(files, paths);
+  document.getElementById('folder-input').value = '';
+}
+
+function uploadFiles(files, relativePaths) {
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  if (relativePaths) {
+    formData.append('paths', JSON.stringify(relativePaths));
+  }
+
+  const bar = document.getElementById('progress-bar');
+  bar.classList.remove('progress--hidden');
+  bar.style.width = '0%';
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/files/upload?path=' + encodeURIComponent(currentPath));
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      bar.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+    }
+  };
+
+  xhr.onload = () => {
+    bar.style.width = '100%';
+    setTimeout(() => bar.classList.add('progress--hidden'), 400);
+    if (xhr.status === 200) {
+      const result = JSON.parse(xhr.responseText);
+      toast(result.uploaded.length + ' file' + (result.uploaded.length > 1 ? 's' : '') + ' uploaded', 'success');
+      navigateTo(currentPath);
+    } else {
+      try {
+        const err = JSON.parse(xhr.responseText);
+        toast(err.error || 'Upload failed', 'error');
+      } catch {
+        toast('Upload failed', 'error');
+      }
+    }
+  };
+
+  xhr.onerror = () => {
+    bar.classList.add('progress--hidden');
+    toast('Upload failed', 'error');
+  };
+
+  xhr.send(formData);
+}
+
+async function createFolder() {
+  const input = document.getElementById('new-folder-name');
+  const name = input.value.trim();
+  if (!name) return;
+
+  try {
+    const res = await fetch('/api/files/mkdir?path=' + encodeURIComponent(currentPath), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      toast(err.error || 'Failed to create folder', 'error');
+      return;
+    }
+    toast('Created ' + name, 'success');
+    hideNewFolder();
+    navigateTo(currentPath);
+  } catch {
+    toast('Failed to create folder', 'error');
+  }
+}
+
+function deleteEntry(relativePath, displayName, isDir) {
+  const desc = isDir
+    ? 'This will permanently delete the folder <span class="confirm-modal__name">' + escapeHtml(displayName) + '</span> and all of its contents. This action cannot be undone.'
+    : 'This will permanently delete <span class="confirm-modal__name">' + escapeHtml(displayName) + '</span>. This action cannot be undone.';
+
+  openConfirmModal(
+    isDir ? 'Delete folder?' : 'Delete file?',
+    desc,
+    'Delete',
+    async () => {
+      try {
+        const res = await fetch('/api/files?path=' + encodeURIComponent(relativePath), { method: 'DELETE' });
+        if (!res.ok) {
+          const err = await res.json();
+          toast(err.error || 'Delete failed', 'error');
+          return;
+        }
+        toast('Deleted ' + displayName, 'success');
+        navigateTo(currentPath);
+      } catch {
+        toast('Delete failed', 'error');
+      }
+    }
+  );
+}
+
+// --- New Folder UI ---
+
+function showNewFolder() {
+  document.getElementById('new-folder-input').classList.add('active');
+  document.getElementById('btn-new-folder').style.display = 'none';
+  const input = document.getElementById('new-folder-name');
+  input.value = '';
+  input.focus();
+}
+
+function hideNewFolder() {
+  document.getElementById('new-folder-input').classList.remove('active');
+  document.getElementById('btn-new-folder').style.display = '';
+}
+
+// --- Drag and Drop ---
+
+function initDragDrop() {
+  let dragCounter = 0;
+  const overlay = document.getElementById('drop-overlay');
+
+  document.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragCounter++;
+    if (dragCounter === 1) overlay.classList.add('active');
+  });
+
+  document.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragCounter--;
+    if (dragCounter === 0) overlay.classList.remove('active');
+  });
+
+  document.addEventListener('dragover', (e) => {
+    e.preventDefault();
+  });
+
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragCounter = 0;
+    overlay.classList.remove('active');
+
+    // Grab entries synchronously — they may become invalid after yielding
+    const items = e.dataTransfer.items;
+    const entries = [];
+    const hasEntryAPI = items && items.length > 0 &&
+      (items[0].getAsEntry || items[0].webkitGetAsEntry);
+
+    if (hasEntryAPI) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const entry = (item.getAsEntry ? item.getAsEntry() : null) ||
+                      (item.webkitGetAsEntry ? item.webkitGetAsEntry() : null);
+        if (entry) entries.push(entry);
+      }
+    }
+
+    if (entries.length > 0) {
+      // Process entries async, but they were captured synchronously above
+      readAllEntries(entries).then((result) => {
+        if (result.files.length > 0) {
+          uploadFiles(result.files, result.paths);
+        }
+      });
+    } else if (e.dataTransfer.files.length > 0) {
+      uploadFiles(Array.from(e.dataTransfer.files));
+    }
+  });
+}
+
+// Recursively read all files from dropped entries (files + directories)
+async function readAllEntries(entries) {
+  const files = [];
+  const paths = [];
+
+  async function readEntry(entry, pathPrefix) {
+    if (entry.isFile) {
+      const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+      const relativePath = pathPrefix ? pathPrefix + '/' + file.name : file.name;
+      files.push(file);
+      paths.push(relativePath);
+    } else if (entry.isDirectory) {
+      const newPrefix = pathPrefix ? pathPrefix + '/' + entry.name : entry.name;
+      const dirReader = entry.createReader();
+      const subEntries = await new Promise((resolve, reject) => {
+        const all = [];
+        function readBatch() {
+          dirReader.readEntries((batch) => {
+            if (batch.length === 0) { resolve(all); return; }
+            all.push(...batch);
+            readBatch();
+          }, reject);
+        }
+        readBatch();
+      });
+      for (const sub of subEntries) {
+        await readEntry(sub, newPrefix);
+      }
+    }
+  }
+
+  for (const entry of entries) {
+    await readEntry(entry, '');
+  }
+
+  return { files, paths };
+}
+
+// --- Keyboard Shortcuts ---
+
+function initKeyboard() {
+  document.addEventListener('keydown', (e) => {
+    const previewOpen = document.getElementById('preview').classList.contains('active');
+    const moveOpen = document.getElementById('move-modal').classList.contains('active');
+    const confirmOpen = document.getElementById('confirm-modal').classList.contains('active');
+    const contextOpen = document.getElementById('context-menu').classList.contains('active');
+
+    // Escape
+    if (e.key === 'Escape') {
+      if (contextOpen) { hideContextMenu(); return; }
+      if (confirmOpen) { closeConfirmModal(); return; }
+      if (moveOpen) { closeMoveModal(); return; }
+      if (previewOpen) { closePreview(); return; }
+    }
+
+    // Enter to confirm in confirm modal
+    if (e.key === 'Enter' && confirmOpen) {
+      e.preventDefault();
+      executeConfirmAction();
+      return;
+    }
+
+    // Ctrl+S / Cmd+S to save in editor
+    if ((e.ctrlKey || e.metaKey) && e.key === 's' && editorActive && previewOpen) {
+      e.preventDefault();
+      saveFile();
+      return;
+    }
+
+    // Arrow keys for preview navigation (only when not in editor)
+    if (previewOpen && !editorActive) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); previewNav(-1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); previewNav(1); }
+    }
+  });
+}
+
+// --- Toast ---
+
+function toast(message, type) {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast toast--' + (type || 'success');
+  const icon = type === 'error' ? 'alert-circle' : 'check-circle';
+  el.innerHTML = '<i data-lucide="' + icon + '" style="width:16px;height:16px;flex-shrink:0"></i> ' + escapeHtml(message);
+  container.appendChild(el);
+  lucide.createIcons({ nodes: [el] });
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.3s';
+    setTimeout(() => el.remove(), 300);
+  }, 3000);
+}
+
+// --- Utilities ---
+
+function formatSize(bytes) {
+  if (bytes == null || bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins + 'm ago';
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return hours + 'h ago';
+  const days = Math.floor(hours / 24);
+  if (days < 30) return days + 'd ago';
+  return new Date(iso).toLocaleDateString();
+}
+
+function iconForFile(ext) {
+  const map = {
+    'image':        ['.jpg','.jpeg','.png','.gif','.webp','.svg','.bmp','.ico'],
+    'film':         ['.mp4','.mkv','.avi','.mov','.wmv','.webm','.m4v'],
+    'music':        ['.mp3','.flac','.wav','.aac','.ogg','.m4a','.wma'],
+    'file-text':    ['.txt','.md','.log','.csv','.json','.xml','.yml','.yaml','.toml','.ini','.cfg','.env'],
+    'file-code':    ['.js','.ts','.jsx','.tsx','.py','.go','.rs','.html','.css','.scss','.sh','.bash','.rb','.java','.c','.cpp','.h','.sql'],
+    'file-archive': ['.zip','.tar','.gz','.7z','.rar','.bz2','.xz','.tgz'],
+  };
+  for (const [icon, exts] of Object.entries(map)) {
+    if (exts.includes(ext?.toLowerCase())) return icon;
+  }
+  return 'file';
+}
+
+const TEXT_EXTS = [
+  '.txt','.md','.log','.csv','.json','.xml','.yml','.yaml','.toml','.ini','.cfg','.env','.conf',
+  '.js','.mjs','.cjs','.ts','.tsx','.jsx','.py','.go','.rs','.html','.htm','.css','.scss',
+  '.sh','.bash','.zsh','.rb','.java','.c','.cpp','.h','.sql','.dockerfile','.gitignore',
+  '.editorconfig','.prettierrc','.eslintrc',
+];
+
+function isTextFile(ext) {
+  return TEXT_EXTS.includes(ext?.toLowerCase());
+}
+
+function previewType(ext) {
+  if (!ext) return 'other';
+  ext = ext.toLowerCase();
+  if (['.jpg','.jpeg','.png','.gif','.webp','.svg','.bmp','.ico'].includes(ext)) return 'image';
+  if (['.mp4','.webm','.mov'].includes(ext)) return 'video';
+  if (['.mp3','.wav','.ogg','.m4a','.aac','.flac'].includes(ext)) return 'audio';
+  if (ext === '.pdf') return 'pdf';
+  if (isTextFile(ext)) return 'text';
+  return 'other';
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function escapeAttr(s) {
+  return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+// --- Init ---
+
+window.addEventListener('DOMContentLoaded', () => {
+  currentPath = decodeURIComponent(window.location.hash.slice(1));
+  updateViewToggleUI();
+  navigateTo(currentPath);
+  initDragDrop();
+  initKeyboard();
+  lucide.createIcons();
+  treeInit();
+});
+
+window.addEventListener('popstate', () => {
+  currentPath = decodeURIComponent(window.location.hash.slice(1));
+  navigateTo(currentPath);
+});
+
+// Close preview on background click
+document.addEventListener('click', (e) => {
+  const preview = document.getElementById('preview');
+  if (!preview.classList.contains('active')) return;
+  if (e.target === document.getElementById('preview-body')) {
+    closePreview();
+  }
+});
+
+// Close confirm modal on background click
+document.getElementById('confirm-modal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('confirm-modal')) {
+    closeConfirmModal();
+  }
+});
+
+// ─── File Tree (Explorer sidebar) ────────────────────────────────────────────
+
+const treeState = {
+  // path → { open: bool, children: [...entries] | null }
+  nodes: {},
+};
+
+function treeKey(p) { return p === '' ? '__root__' : p; }
+
+function fileIcon(entry) {
+  if (entry.type === 'directory') return 'folder';
+  const ext = (entry.extension || '').toLowerCase();
+  if (['.jpg','.jpeg','.png','.gif','.webp','.svg','.ico'].includes(ext)) return 'image';
+  if (['.mp4','.mov','.avi','.mkv','.webm'].includes(ext)) return 'video';
+  if (['.mp3','.wav','.ogg','.flac'].includes(ext)) return 'music';
+  if (['.zip','.tar','.gz','.bz2','.7z','.rar'].includes(ext)) return 'archive';
+  if (['.pdf'].includes(ext)) return 'file-text';
+  if (['.js','.ts','.py','.go','.rs','.java','.c','.cpp','.h','.sh','.json','.yaml','.yml','.toml','.md'].includes(ext)) return 'file-code';
+  return 'file';
+}
+
+async function treeFetchDir(dirPath) {
+  const res = await fetch('/api/files?path=' + encodeURIComponent(dirPath));
+  if (!res.ok) return [];
+  return res.json();
+}
+
+async function treeToggle(dirPath) {
+  const key = treeKey(dirPath);
+  const node = treeState.nodes[key] || { open: false, children: null };
+
+  if (node.open) {
+    node.open = false;
+    treeState.nodes[key] = node;
+  } else {
+    if (!node.children) {
+      node.children = await treeFetchDir(dirPath);
+    }
+    node.open = true;
+    treeState.nodes[key] = node;
+  }
+  treeRender();
+}
+
+async function treeExpandTo(targetPath) {
+  // Ensure all ancestor dirs are open and populated
+  const segments = targetPath ? targetPath.split('/') : [];
+  let built = '';
+  for (let i = 0; i < segments.length; i++) {
+    const key = treeKey(built);
+    const node = treeState.nodes[key] || { open: false, children: null };
+    if (!node.children) node.children = await treeFetchDir(built);
+    node.open = true;
+    treeState.nodes[key] = node;
+    built = built ? built + '/' + segments[i] : segments[i];
+  }
+  // Also load the target dir itself so it shows children
+  const targetKey = treeKey(targetPath);
+  const targetNode = treeState.nodes[targetKey] || { open: false, children: null };
+  if (!targetNode.children) targetNode.children = await treeFetchDir(targetPath);
+  targetNode.open = true;
+  treeState.nodes[targetKey] = targetNode;
+  treeRender();
+}
+
+function treeRenderNode(path, entries, depth, html) {
+  for (const entry of entries) {
+    const entryPath = path ? path + '/' + entry.name : entry.name;
+    const key = treeKey(entryPath);
+    const isDir = entry.type === 'directory';
+    const node = treeState.nodes[key];
+    const isOpen = isDir && node && node.open;
+    const isActive = isDir
+      ? currentPath === entryPath || currentPath.startsWith(entryPath + '/')
+      : false;
+
+    const indent = depth * 12 + 8;
+    const iconName = fileIcon(entry);
+
+    html.push(
+      `<div class="tree-node tree-node--${isDir ? 'dir' : 'file'}${isActive ? ' tree-node--active' : ''}" ` +
+      `data-path="${escapeAttr(entryPath)}" ` +
+      `onclick="${isDir ? 'treeToggle(\'' + escapeAttr(entryPath) + '\');navigateTo(\'' + escapeAttr(entryPath) + '\')' : 'navigateTo(\'' + escapeAttr(path) + '\');openPreviewByPath(\'' + escapeAttr(entryPath) + '\')'}" ` +
+      `style="padding-left:${indent}px">` +
+      `<span class="tree-node__toggle${isDir ? (isOpen ? ' tree-node__toggle--open' : '') : ' tree-node__toggle--leaf'}">` +
+      `<i data-lucide="chevron-right" style="width:12px;height:12px"></i></span>` +
+      `<span class="tree-node__icon"><i data-lucide="${iconName}" style="width:13px;height:13px"></i></span>` +
+      `<span class="tree-node__label" title="${escapeAttr(entry.name)}">${escapeHtml(entry.name)}</span>` +
+      `</div>`
+    );
+
+    if (isDir && isOpen && node.children) {
+      treeRenderNode(entryPath, node.children, depth + 1, html);
+    }
+  }
+}
+
+function treeRender() {
+  const rootNode = treeState.nodes[treeKey('')];
+  if (!rootNode || !rootNode.children) return;
+
+  const html = [];
+  treeRenderNode('', rootNode.children, 0, html);
+
+  const el = document.getElementById('tree-root');
+  el.innerHTML = html.join('');
+  lucide.createIcons({ nodes: [el] });
+}
+
+function openPreviewByPath(filePath) {
+  const name = filePath.split('/').pop();
+  const idx = (currentEntries || []).findIndex(e => e.name === name && e.type === 'file');
+  if (idx >= 0) openPreview(idx);
+}
+
+// Flash a tree node to indicate it changed
+function treeFlash(filename) {
+  // filename is relative to watched root — find the node by partial match
+  const nodes = document.querySelectorAll('.tree-node');
+  nodes.forEach(node => {
+    const p = node.dataset.path || '';
+    if (p.endsWith(filename) || p.includes(filename)) {
+      node.classList.add('tree-node--flash');
+      setTimeout(() => node.classList.remove('tree-node--flash'), 1200);
+    }
+  });
+}
+
+// Refresh the tree (reload open dirs that may have changed)
+async function treeRefresh(changedFiles) {
+  // Determine which open dirs might be affected
+  const dirtyDirs = new Set();
+
+  for (const filename of (changedFiles || [])) {
+    // The changed file's parent dir needs a refresh
+    const parts = filename.split('/');
+    for (let i = 0; i <= parts.length - 1; i++) {
+      const dirPath = parts.slice(0, i).join('/');
+      const key = treeKey(dirPath);
+      if (treeState.nodes[key] && treeState.nodes[key].open) {
+        dirtyDirs.add(dirPath);
+      }
+    }
+    treeFlash(filename);
+  }
+
+  // If nothing specific, refresh root
+  if (dirtyDirs.size === 0) dirtyDirs.add('');
+
+  for (const dirPath of dirtyDirs) {
+    const key = treeKey(dirPath);
+    if (treeState.nodes[key]) {
+      treeState.nodes[key].children = await treeFetchDir(dirPath);
+    }
+  }
+
+  treeRender();
+
+  // Also refresh the main file list if the current dir was affected
+  if (dirtyDirs.has(currentPath) || dirtyDirs.has('')) {
+    navigateTo(currentPath);
+  }
+}
+
+// SSE watcher
+let treeWatcher = null;
+
+function treeStartWatch() {
+  if (treeWatcher) treeWatcher.close();
+  const pulse = document.getElementById('tree-pulse');
+
+  treeWatcher = new EventSource('/api/files/watch?path=');
+  treeWatcher.onopen = () => {
+    pulse.classList.remove('tree-sidebar__pulse--inactive');
+  };
+  treeWatcher.onmessage = (e) => {
+    try {
+      const { changes } = JSON.parse(e.data);
+      treeRefresh(changes);
+    } catch {}
+  };
+  treeWatcher.onerror = () => {
+    pulse.classList.add('tree-sidebar__pulse--inactive');
+    // Reconnect after 3s
+    treeWatcher.close();
+    setTimeout(treeStartWatch, 3000);
+  };
+}
+
+async function treeInit() {
+  const key = treeKey('');
+  treeState.nodes[key] = { open: true, children: await treeFetchDir('') };
+  treeRender();
+  treeStartWatch();
+}
+
+// Patch navigateTo to also sync the tree
+const _origNavigateTo = navigateTo;
+navigateTo = async function(p) {
+  await _origNavigateTo(p);
+  // Expand tree to this path
+  await treeExpandTo(currentPath);
+};
+
+
+
+</script>
+</body>
+</html>
